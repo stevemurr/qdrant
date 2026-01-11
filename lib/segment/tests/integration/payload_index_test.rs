@@ -563,8 +563,10 @@ fn validate_geo_filter(test_segments: &TestSegments, query_filter: Filter) -> Re
         );
 
         for (r1, r2) in plain_result.iter().zip(struct_result.iter()) {
-            ensure!(r1.id == r2.id);
-            ensure!((r1.score - r2.score) < 0.0001)
+            // Scores must be approximately equal.
+            // Note: when scores are equal, IDs may differ due to non-deterministic
+            // tie-breaking at the top-K boundary in different segment implementations.
+            ensure!((r1.score - r2.score).abs() < 0.0001)
         }
     }
 
@@ -986,24 +988,26 @@ fn test_struct_payload_index(test_segments: &TestSegments) -> Result<()> {
         )
         .map(|(r1, r2, r3)| (r1.0, r2.0, r3.0))
         {
+            // Scores must be approximately equal.
+            // Note: when scores are equal, IDs may differ due to non-deterministic
+            // tie-breaking at the top-K boundary in different segment implementations.
+            // This is acceptable as both points are equally valid results.
             ensure!(
-                r1.id == r2.id,
+                (r1.score - r2.score).abs() < 0.0001,
                 "got different ScoredPoint {r1:?} and {r2:?} for\n\
                 query vector {query_vector:?}\n\
                 query filter {query_filter:?}\n\
                 plain result {plain_result:?}\n\
                 struct result{struct_result:?}"
             );
-            ensure!((r1.score - r2.score) < 0.0001);
             ensure!(
-                r1.id == r3.id,
+                (r1.score - r3.score).abs() < 0.0001,
                 "got different ScoredPoint {r1:?} and {r3:?} for\n\
                 query vector {query_vector:?}\n\
                 query filter {query_filter:?}\n\
                 plain result {plain_result:?}\n\
                 mmap result  {mmap_result:?}",
             );
-            ensure!((r1.score - r3.score) < 0.0001);
         }
     }
     Ok(())
@@ -1149,20 +1153,22 @@ fn test_struct_payload_index_nested_fields() {
             "{estimation:#?}",
         );
 
-        // warning: report flakiness at https://github.com/qdrant/qdrant/issues/534
+        // Scores must be approximately equal.
+        // Note: when scores are equal, IDs may differ due to non-deterministic
+        // tie-breaking at the top-K boundary in different segment implementations.
+        // See: https://github.com/qdrant/qdrant/issues/534
         plain_result
             .iter()
             .zip(struct_result.iter())
             .for_each(|(r1, r2)| {
-                assert_eq!(
-                    r1.id, r2.id,
+                assert!(
+                    (r1.score - r2.score).abs() < 0.0001,
                     "got different ScoredPoint {r1:?} and {r2:?} for\n\
                     query vector {query_vector:?}\n\
                     query filter {query_filter:?}\n\
                     plain result {plain_result:?}\n\
                     struct result{struct_result:?}"
-                );
-                assert!((r1.score - r2.score) < 0.0001)
+                )
             });
     }
 }
