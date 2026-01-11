@@ -183,7 +183,19 @@ async fn test_cancel_optimization() {
         None,
     );
 
-    sleep(Duration::from_millis(100)).await;
+    // Wait for at least one optimization to register in the log before stopping.
+    // The tracker is only registered after the optimization has successfully started
+    // (after segment checks and setup). This prevents flakiness on slower systems
+    // (e.g., Windows) where the fixed 100ms timeout might not be enough for the
+    // optimization to reach the registration point.
+    let start_timeout = Duration::from_secs(30);
+    let start_wait = Instant::now();
+    while start_wait.elapsed() < start_timeout {
+        if !optimizers_log.lock().to_telemetry().is_empty() {
+            break;
+        }
+        sleep(Duration::from_millis(10)).await;
+    }
 
     let join_handles = handles.into_iter().filter_map(|h| h.stop()).collect_vec();
 
