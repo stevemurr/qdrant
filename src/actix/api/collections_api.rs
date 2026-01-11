@@ -10,6 +10,7 @@ use storage::content_manager::collection_meta_ops::{
     ChangeAliasesOperation, CollectionMetaOperations, CreateCollection, CreateCollectionOperation,
     DeleteCollectionOperation, UpdateCollection, UpdateCollectionOperation,
 };
+use storage::content_manager::errors::StorageError;
 use storage::dispatcher::Dispatcher;
 use storage::rbac::AccessRequirements;
 use validator::Validate;
@@ -17,7 +18,7 @@ use validator::Validate;
 use super::CollectionPath;
 use crate::actix::api::StrictCollectionPath;
 use crate::actix::auth::ActixAccess;
-use crate::actix::helpers::{self, process_response};
+use crate::actix::helpers::{self, process_response, process_response_error};
 use crate::common::collections::*;
 
 #[derive(Debug, Deserialize, Validate)]
@@ -78,6 +79,14 @@ async fn get_collection_existence(
     collection: Path<CollectionPath>,
     ActixAccess(access): ActixAccess,
 ) -> HttpResponse {
+    // Validate collection name to provide clear error message for invalid names
+    if collection.name.is_empty() {
+        let err = StorageError::BadInput {
+            description: "collection name cannot be empty".to_string(),
+        };
+        return process_response_error(err, Instant::now(), None);
+    }
+
     // No request to verify
     let pass = new_unchecked_verification_pass();
 
